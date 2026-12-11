@@ -243,6 +243,13 @@ impl FileSystem for FsService {
         .await;
         match &res {
             Ok(()) => tracing::info!("rename {what} ({} ms)", started.elapsed().as_millis()),
+            // A missing source is routine: the renamer also asks for optional
+            // sidecars (video.srt, .vtt, .funscript) that most videos do not
+            // have, and it treats NotFound as "nothing to move". Warn only for
+            // real failures.
+            Err(e) if e.code() == tonic::Code::NotFound => {
+                tracing::debug!("rename {what}: source not found: {}", e.message())
+            }
             Err(e) => tracing::warn!("rename {what} failed: {}", e.message()),
         }
         res?;
