@@ -3,6 +3,8 @@
 # MAX_UPLOAD_SIZE) are substituted, nginx's own $variables are untouched.
 
 # Access log with request and upstream times (seconds), to find slow requests.
+# The same format is used by the other nginx configs of the setup
+# (docker-workspace: infra/chrome/cdp-proxy.conf, infra/nginx/nginx.conf); change all together.
 log_format stash_timed '$remote_addr [$time_local] "$request" $status $body_bytes_sent '
                        'rt=$request_time urt=$upstream_response_time "$http_referer"';
 
