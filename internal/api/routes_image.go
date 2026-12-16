@@ -150,7 +150,7 @@ func serveImageAccel(w http.ResponseWriter, r *http.Request, f *models.BaseFile)
 	}
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`filename="%s"`, f.Basename))
 
-	return manager.ServeLibraryFileAccel(w, path, entry)
+	return manager.ServeLibraryFileAccel(w, r, path, entry)
 }
 
 func (rs imageRoutes) serveImage(w http.ResponseWriter, r *http.Request, i *models.Image, useDefault bool) {

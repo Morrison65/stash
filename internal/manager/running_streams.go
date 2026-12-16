@@ -62,7 +62,7 @@ func (s *SceneServer) StreamSceneDirect(scene *models.Scene, w http.ResponseWrit
 
 	// behind the gateway, library files are streamed by nginx directly from
 	// stash-fsd
-	if ServeLibraryFileAccel(w, fp, "") {
+	if ServeLibraryFileAccel(w, r, fp, "") {
 		return
 	}
 

@@ -60,6 +60,7 @@ func TestServeImageByChecksumAccel(t *testing.T) {
 	withBlobFile(t, pngImage)
 
 	r := httptest.NewRequest(http.MethodGet, "/performer/1/image", nil)
+	r.Header.Set(AccelProxyHeader, "1")
 	w := httptest.NewRecorder()
 
 	if !ServeImageByChecksum(w, r, testChecksum) {
@@ -95,6 +96,7 @@ func TestServeImageByChecksumFallsBack(t *testing.T) {
 		data     []byte
 		checksum string
 		setup    bool
+		direct   bool
 	}{
 		{name: "no checksum", checksum: "", setup: true, data: pngImage},
 		{name: "not on disk", checksum: testChecksum, setup: true, data: nil},
@@ -103,6 +105,9 @@ func TestServeImageByChecksumFallsBack(t *testing.T) {
 		{name: "html is never redirected", checksum: testChecksum, setup: true,
 			data: []byte(`<html><script>alert(1)</script></html>`)},
 		{name: "no gateway", checksum: testChecksum, setup: false},
+		// a plugin calling the API directly must get the image, not an
+		// empty body with X-Accel-Redirect
+		{name: "direct request", checksum: testChecksum, setup: true, data: pngImage, direct: true},
 	}
 
 	for _, tt := range tests {
@@ -116,6 +121,9 @@ func TestServeImageByChecksumFallsBack(t *testing.T) {
 			}
 
 			r := httptest.NewRequest(http.MethodGet, "/performer/1/image", nil)
+			if !tt.direct {
+				r.Header.Set(AccelProxyHeader, "1")
+			}
 			w := httptest.NewRecorder()
 			if ServeImageByChecksum(w, r, tt.checksum) {
 				t.Fatal("handled, want fallback")

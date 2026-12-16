@@ -51,6 +51,11 @@ server {
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header Upgrade           $http_upgrade;
     proxy_set_header Connection        $connection_upgrade;
+    # Marks requests from the gateway: only these may be answered with
+    # X-Accel-Redirect (pkg/utils/http.go, AccelProxyHeader). Set here, so a
+    # client-supplied value is always replaced. Locations that set their own
+    # proxy headers do not inherit this list; they repeat it.
+    proxy_set_header X-Stash-Accel     1;
 
     # Hashed build assets: served from disk, cached forever. The UI build
     # only ships pre-compressed .gz for js/css/json/svg/md.

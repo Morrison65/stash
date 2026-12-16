@@ -137,9 +137,10 @@ const accelURLLifetime = 6 * time.Hour
 // from stash-fsd (X-Accel-Redirect to a signed raw URL), so video bytes never
 // pass through the API process. zipEntry selects an entry inside the zip file
 // at path. It returns false if acceleration is not configured or path is not
-// a library path; the caller then serves the file itself.
-func ServeLibraryFileAccel(w http.ResponseWriter, path string, zipEntry string) bool {
-	if accel == nil || !accel.isRemote(path) {
+// a library path, or r did not come through the gateway; the caller then
+// serves the file itself.
+func ServeLibraryFileAccel(w http.ResponseWriter, r *http.Request, path string, zipEntry string) bool {
+	if accel == nil || !utils.ViaAccelProxy(r) || !accel.isRemote(path) {
 		return false
 	}
 

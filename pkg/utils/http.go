@@ -35,6 +35,18 @@ func ServeStaticContent(w http.ResponseWriter, r *http.Request, data []byte) {
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }
 
+// AccelProxyHeader marks a request the gateway forwarded to the API. Only
+// such a request may be answered with X-Accel-Redirect: nginx replaces that
+// response with the file, but a client that talks to the API directly (plugins
+// and scrapers inside the container call 127.0.0.1:9999) would get an empty
+// body. The gateway always sets the header itself, so a browser cannot.
+const AccelProxyHeader = "X-Stash-Accel"
+
+// ViaAccelProxy reports whether r came through the gateway (AccelProxyHeader).
+func ViaAccelProxy(r *http.Request) bool {
+	return r != nil && r.Header.Get(AccelProxyHeader) == "1"
+}
+
 // StaticFileAccel, when set, may hand a static file over to the reverse
 // proxy (X-Accel-Redirect) instead of serving it from this process. It
 // returns false if it did not handle the request.
@@ -45,7 +57,7 @@ var StaticFileAccel func(w http.ResponseWriter, r *http.Request, path string) bo
 func ServeStaticFile(w http.ResponseWriter, r *http.Request, filepath string) {
 	setStaticContentCacheControl(w, r)
 
-	if StaticFileAccel != nil && StaticFileAccel(w, r, filepath) {
+	if StaticFileAccel != nil && ViaAccelProxy(r) && StaticFileAccel(w, r, filepath) {
 		return
 	}
 

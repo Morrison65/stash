@@ -19,7 +19,8 @@ var BlobFile func(checksum string) (path string, accelURI string)
 // both paths. A matching If-None-Match is answered with 304; a raster blob on
 // disk is handed to the reverse proxy. It returns false when it did neither:
 // the caller then loads the image and calls ServeImage (SVG, blobs stored in
-// the database, no reverse proxy configured).
+// the database, no reverse proxy configured, a request that did not come
+// through the gateway).
 func ServeImageByChecksum(w http.ResponseWriter, r *http.Request, checksum string) bool {
 	if checksum == "" {
 		return false
@@ -33,7 +34,7 @@ func ServeImageByChecksum(w http.ResponseWriter, r *http.Request, checksum strin
 		return true
 	}
 
-	if BlobFile == nil {
+	if BlobFile == nil || !ViaAccelProxy(r) {
 		return false
 	}
 	path, uri := BlobFile(checksum)
