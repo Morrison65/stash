@@ -45,6 +45,10 @@ func (rs performerRoutes) Image(w http.ResponseWriter, r *http.Request) {
 
 	var image []byte
 	if defaultParam != "true" {
+		if rs.serveStoredImage(w, r, performer.ID) {
+			return
+		}
+
 		readTxnErr := rs.withReadTxn(r, func(ctx context.Context) error {
 			var err error
 			image, err = rs.performerFinder.GetImage(ctx, performer.ID)
@@ -63,6 +67,33 @@ func (rs performerRoutes) Image(w http.ResponseWriter, r *http.Request) {
 	}
 
 	utils.ServeImage(w, r, image)
+}
+
+// imageChecksumGetter is implemented by stores that can name an image blob
+// without reading it (sqlite.PerformerStore).
+type imageChecksumGetter interface {
+	GetImageChecksum(ctx context.Context, performerID int) (string, error)
+}
+
+// serveStoredImage answers a revalidation with 304 or hands a blob on disk to
+// the reverse proxy, both without loading the image. It reports whether the
+// response was written.
+func (rs performerRoutes) serveStoredImage(w http.ResponseWriter, r *http.Request, performerID int) bool {
+	getter, ok := rs.performerFinder.(imageChecksumGetter)
+	if !ok {
+		return false
+	}
+
+	var checksum string
+	if err := rs.withReadTxn(r, func(ctx context.Context) error {
+		var err error
+		checksum, err = getter.GetImageChecksum(ctx, performerID)
+		return err
+	}); err != nil {
+		return false
+	}
+
+	return utils.ServeImageByChecksum(w, r, checksum)
 }
 
 func (rs performerRoutes) PerformerCtx(next http.Handler) http.Handler {

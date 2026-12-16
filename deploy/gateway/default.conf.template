@@ -31,6 +31,14 @@ server {
     client_max_body_size ${MAX_UPLOAD_SIZE};
     root /usr/share/stash-ui;
 
+    # Keep descriptors and metadata of the many small files (screenshots,
+    # sprites, stored images) open between requests instead of re-opening
+    # them each time.
+    open_file_cache          max=10000 inactive=60s;
+    open_file_cache_valid    30s;
+    open_file_cache_min_uses 1;
+    open_file_cache_errors   off;
+
     # Headers as in Stash's reverse proxy guide
     # (https://docs.stashapp.cc/guides/reverse-proxy/). Stash builds its base
     # URL from Host (incl. the port), X-Forwarded-Proto and, when served under
@@ -95,11 +103,32 @@ server {
 
     # Generated files (previews, sprites, screenshots, VTTs) from the shared
     # volume, after the API has authorised the request (X-Accel-Redirect).
+    # Disk reads run in nginx's thread pool (aio threads), so a slow read of
+    # one large file (the previews are on a separate drive) does not block the
+    # worker that serves every other request.
     location /_generated/ {
         internal;
         alias /generated/;
         sendfile on;
+        aio threads;
         tcp_nopush on;
+        sendfile_max_chunk 2m;
+    }
+
+    # Stored images (performer pictures) from the blobs volume, after the API
+    # has authorised the request (X-Accel-Redirect). The files are named by
+    # their content checksum and served unchanged. The API's Content-Type and
+    # Cache-Control are kept; the sandboxing headers it sets on every image
+    # (pkg/utils/image.go, ImageSecurityPolicy) are not, so they are repeated
+    # here. nginx answers revalidations itself (ETag / Last-Modified).
+    location /_blobs/ {
+        internal;
+        alias /blobs/;
+        sendfile on;
+        aio threads;
+        tcp_nopush on;
+        add_header Content-Security-Policy "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox" always;
+        add_header X-Content-Type-Options nosniff always;
     }
 
     # Everything else (index.html with auth redirects, login, media routes,

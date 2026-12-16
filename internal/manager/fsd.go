@@ -16,6 +16,7 @@ import (
 	"github.com/stashapp/stash/pkg/file"
 	"github.com/stashapp/stash/pkg/logger"
 	"github.com/stashapp/stash/pkg/remotefs"
+	"github.com/stashapp/stash/pkg/sqlite/blob"
 	"github.com/stashapp/stash/pkg/utils"
 )
 
@@ -189,6 +190,47 @@ func initGeneratedAccel(generatedPath string) {
 		return true
 	}
 	logger.Infof("Generated files are served by the gateway via %s", prefix)
+}
+
+// envBlobsAccelPrefix is the path prefix of the gateway's internal location
+// that serves the blobs volume (e.g. "/_blobs"). When set, stored images
+// (performer pictures) are served by nginx instead of being read into Go.
+const envBlobsAccelPrefix = "STASH_BLOBS_ACCEL_PREFIX"
+
+// initBlobsAccel lets the gateway serve filesystem blobs directly. blobsPath
+// is the blobs directory as the API sees it; the gateway mounts the same
+// volume. A blob that is not on disk (database storage) is served by Go.
+func initBlobsAccel(blobsPath string) {
+	prefix := strings.TrimSuffix(os.Getenv(envBlobsAccelPrefix), "/")
+	if prefix == "" || blobsPath == "" {
+		utils.BlobFile = nil
+		return
+	}
+
+	root := filepath.Clean(blobsPath)
+	utils.BlobFile = func(checksum string) (string, string) {
+		if !isHexChecksum(checksum) {
+			return "", ""
+		}
+		p := blob.FilePath(root, checksum)
+		if info, err := os.Stat(p); err != nil || !info.Mode().IsRegular() {
+			return "", ""
+		}
+		return p, prefix + "/" + filepath.ToSlash(blob.FilePath("", checksum))
+	}
+	logger.Infof("Stored images are served by the gateway via %s", prefix)
+}
+
+func isHexChecksum(s string) bool {
+	if len(s) < 8 {
+		return false
+	}
+	for _, c := range s {
+		if !strings.ContainsRune("0123456789abcdef", c) {
+			return false
+		}
+	}
+	return true
 }
 
 func generatedContentType(p string) string {

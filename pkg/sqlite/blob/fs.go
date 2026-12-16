@@ -43,7 +43,13 @@ type FilesystemReader struct {
 }
 
 func (s *FilesystemReader) checksumToPath(checksum string) string {
-	return filepath.Join(s.path, fsutil.GetIntraDir(checksum, blobsDirDepth, blobsDirLength), checksum)
+	return FilePath(s.path, checksum)
+}
+
+// FilePath returns where the blob with the given checksum is stored below
+// root (root/ab/cd/abcd...). With an empty root it is the relative path.
+func FilePath(root, checksum string) string {
+	return filepath.Join(root, fsutil.GetIntraDir(checksum, blobsDirDepth, blobsDirLength), checksum)
 }
 
 func (s *FilesystemReader) Read(ctx context.Context, checksum string) ([]byte, error) {

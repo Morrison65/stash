@@ -888,6 +888,12 @@ func (qb *PerformerStore) GetImage(ctx context.Context, performerID int) ([]byte
 	return qb.blobJoinQueryBuilder.GetImage(ctx, performerID, performerImageBlobColumn)
 }
 
+// GetImageChecksum returns the checksum of the performer's image blob, or ""
+// when it has none, without reading the image itself.
+func (qb *PerformerStore) GetImageChecksum(ctx context.Context, performerID int) (string, error) {
+	return qb.blobJoinQueryBuilder.GetImageChecksum(ctx, performerID, performerImageBlobColumn)
+}
+
 func (qb *PerformerStore) HasImage(ctx context.Context, performerID int) (bool, error) {
 	return qb.blobJoinQueryBuilder.HasImage(ctx, performerID, performerImageBlobColumn)
 }

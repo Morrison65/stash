@@ -28,6 +28,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - generated:/generated:ro
+      - blobs:/blobs:ro
 
   api:
     build:
@@ -43,6 +44,7 @@ services:
       STASH_FSD_SECRET: ${STASH_FSD_SECRET:?set STASH_FSD_SECRET in .env}
       STASH_FSD_ACCEL_PREFIX: /_fsd
       STASH_GENERATED_ACCEL_PREFIX: /_generated
+      STASH_BLOBS_ACCEL_PREFIX: /_blobs
       STASH_DATABASE: /database/stash-go.sqlite
       STASH_BLOBS: /blobs/
       STASH_SQLITE_CACHE_SIZE: ${STASH_SQLITE_CACHE_SIZE:--262144}

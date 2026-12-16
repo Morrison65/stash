@@ -105,6 +105,7 @@ func (s *Manager) RefreshConfig() {
 	cfg := s.Config
 	*s.Paths = paths.NewPaths(cfg.GetGeneratedPath(), cfg.GetBlobsPath())
 	initGeneratedAccel(cfg.GetGeneratedPath())
+	initBlobsAccel(cfg.GetBlobsPath())
 	if cfg.Validate() == nil {
 		if err := fsutil.EnsureDir(s.Paths.Generated.Screenshots); err != nil {
 			logger.Warnf("could not create screenshots directory: %v", err)

@@ -416,6 +416,16 @@ SELECT {joinTable}.{joinCol} FROM {joinTable} WHERE {joinTable}.id = ?
 	return &checksum.String, nil
 }
 
+// GetImageChecksum returns the checksum of the image blob, or "" when the
+// row has no image. It reads only the join column, not the blob.
+func (qb *blobJoinQueryBuilder) GetImageChecksum(ctx context.Context, id int, blobCol string) (string, error) {
+	checksum, err := qb.getChecksum(ctx, id, blobCol)
+	if err != nil || checksum == nil {
+		return "", err
+	}
+	return *checksum, nil
+}
+
 func (qb *blobJoinQueryBuilder) DestroyImage(ctx context.Context, id int, blobCol string) error {
 	checksum, err := qb.getChecksum(ctx, id, blobCol)
 	if err != nil {

@@ -153,11 +153,17 @@ func ServeImage(w http.ResponseWriter, r *http.Request, image []byte) {
 		w.Header().Set("Content-Disposition", "attachment")
 	}
 
-	// sandbox every image response so a stored SVG cannot execute script or
-	// exfiltrate data; harmless for raster images.
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-
-	w.Header().Set("Content-Type", contentType)
+	setImageHeaders(w, contentType)
 	ServeStaticContent(w, r, image)
+}
+
+// ImageSecurityPolicy sandboxes every image response so a stored SVG cannot
+// execute script or exfiltrate data; harmless for raster images. The gateway
+// sends the same policy for the blobs it serves itself (deploy/gateway).
+const ImageSecurityPolicy = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox"
+
+func setImageHeaders(w http.ResponseWriter, contentType string) {
+	w.Header().Set("Content-Security-Policy", ImageSecurityPolicy)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", contentType)
 }
