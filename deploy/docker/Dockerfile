@@ -29,11 +29,18 @@ RUN make generate-ui && BUILD_DATE=$(date +"%Y-%m-%d %H:%M:%S") make ui-only
 # ---------------------------------------------------------------------------
 # Go build
 # ---------------------------------------------------------------------------
+# Optional local module proxy (a GOPROXY file tree: <module>/@v/<version>.zip
+# ...) for module versions that can no longer be downloaded. Empty unless the
+# build passes a named context "gomodproxy"; go.sum still verifies every zip.
+FROM scratch AS gomodproxy
+
 FROM golang:1.25-alpine AS backend
 RUN apk add --no-cache make alpine-sdk
 WORKDIR /stash
 COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod go mod download
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=bind,from=gomodproxy,target=/gomodproxy \
+    GOPROXY="file:///gomodproxy,$(go env GOPROXY)" go mod download
 COPY *.go Makefile gqlgen.yml .gqlgenc.yml ./
 COPY graphql graphql/
 COPY scripts scripts/
