@@ -61,8 +61,8 @@ at once.
 (`U:/Videos/$performer`, `UNC:/server/share/...`). Changes apply after an API
 restart. `dry_run: true` only logs what would be renamed.
 
-`docker-workspace/scripts/make-stash-microservices-config.py` disables the
-renamerOnUpdate plugin in the microservice config when `renamer.yml` exists.
+The renamerOnUpdate plugin is disabled in the microservice config
+(`config.microservices.yml`), so it never moves the same files again.
 
 ## Differences to the plugin
 
@@ -90,8 +90,9 @@ The engine is compared with the plugin's own code over a real library:
 ```sh
 # 1. dump organized scenes and studios (read-only GraphQL)
 python scripts/dev/renamer-golden/dump.py <dir>/data.json
-# 2. /data -> Windows maps of the classic stack
-python docker-workspace/scripts/make-stash-microservices-config.py --output NUL --print-maps > <dir>/maps.txt
+# 2. /data/<name> -> Windows maps (the plugin's paths) from the stash-fsd library roots
+#    (docker-workspace/infra/library-roots.txt: "<name> <root>" -> "/data/<name>=<root>")
+tr -d '\r' < docker-workspace/infra/library-roots.txt | grep -v '^#' | awk 'NF==2 {print "/data/"$1"="$2}' > <dir>/maps.txt
 # 3. the plugin's results, in an offline container with its Python
 docker run --rm --network none -e PYTHONHASHSEED=0 -v <dir>:/w \
   -v <stash-home>/plugins/community/renamerOnUpdate:/plugin:ro --entrypoint python \
