@@ -12,6 +12,7 @@ This is the public `Morrison65/stash` fork of `stashapp/stash`, on the `microser
 
 - Keep changes in this repository focused on Stash application code and the microservice fork. Keep Compose, runtime configuration, and extension source changes in their owning repositories.
 - `origin` is the personal fork and `upstream` is `stashapp/stash`. Work on the `microservices` branch and follow the existing upstream integration approach.
+- Integrating a new upstream release (merge the tag into `microservices`, test, build, deploy, roll back) follows the runbook [`docker-workspace/docs/stash/upgrade.md`](../docker-workspace/docs/stash/upgrade.md); `../docker-workspace/tools/Test-StashUpgrade.ps1 -Version vX.Y.Z` does the read-only pre-check. Operating and troubleshooting the running fork: [`docker-workspace/docs/stash/fork/`](../docker-workspace/docs/stash/fork/) (`runbook.md` first). The fork's own design docs are in [`docs/architecture/`](docs/architecture/README.md).
 - This fork is part of the deployed Stash runtime. Never publish credentials, private media paths, library details, or runtime data in commits or reports.
 - Do not create Git tags here; the deployment image version is derived from Git history, and a tag can change the version used by the stack.
 
