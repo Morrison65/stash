@@ -34,7 +34,7 @@ RUN make generate-ui && BUILD_DATE=$(date +"%Y-%m-%d %H:%M:%S") make ui-only
 # build passes a named context "gomodproxy"; go.sum still verifies every zip.
 FROM scratch AS gomodproxy
 
-FROM golang:1.25-alpine AS backend
+FROM golang:1.27-alpine AS backend
 RUN apk add --no-cache make alpine-sdk
 WORKDIR /stash
 COPY go.mod go.sum ./

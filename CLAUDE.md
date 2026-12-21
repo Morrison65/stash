@@ -18,12 +18,12 @@ This is the public `Morrison65/stash` fork of `stashapp/stash`, on the `microser
 
 ## Development and tests
 
-Read [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) before changing build or test workflows. `go.mod` requires Go 1.25.
+Read [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) before changing build or test workflows. `go.mod` requires Go 1.27.
 
-Run package tests in the Go 1.25 container from this repository root:
+Run package tests in the Go 1.27 container from this repository root:
 
 ```powershell
-docker run --rm -v ${PWD}:/src -w /src golang:1.25-alpine go test ./pkg/...
+docker run --rm -v ${PWD}:/src -w /src golang:1.27-alpine go test ./pkg/...
 ```
 
 Integration tests need the `integration`, `sqlite_stat4`, and `sqlite_math_functions` build tags. Tests under `deploy/python` require Linux Python; use the documented Python 3.12 container workflow. Do not claim those checks passed unless they were run.
