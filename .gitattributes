@@ -11,3 +11,7 @@ ui/v2.5/**/*.scss text eol=lf
 *.toml text eol=lf
 *.conf text eol=lf
 Dockerfile* text eol=lf
+
+# Copied into the Linux images as is (deploy/docker/Dockerfile): a CRLF checkout on
+# Windows (core.autocrlf=true) breaks the gateway's entrypoint script
+deploy/** text eol=lf
