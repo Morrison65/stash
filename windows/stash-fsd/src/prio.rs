@@ -25,7 +25,21 @@ impl Class {
 
 struct State {
     available: usize,
+    background_running: usize,
+    background_limit: usize,
     waiters: [VecDeque<oneshot::Sender<Permit>>; 3],
+}
+
+impl State {
+    fn may_start(&self, class: Class) -> bool {
+        class != Class::Background || self.background_running < self.background_limit
+    }
+
+    fn started(&mut self, class: Class) {
+        if class == Class::Background {
+            self.background_running += 1;
+        }
+    }
 }
 
 pub struct PrioritySemaphore {
@@ -35,19 +49,28 @@ pub struct PrioritySemaphore {
 /// Releases its slot on drop (handing it to the best waiter, if any).
 pub struct Permit {
     sem: Arc<PrioritySemaphore>,
+    class: Class,
 }
 
 impl Drop for Permit {
     fn drop(&mut self) {
-        self.sem.release();
+        self.sem.release(self.class);
     }
 }
 
 impl PrioritySemaphore {
     pub fn new(capacity: usize) -> Arc<PrioritySemaphore> {
+        Self::with_background_limit(capacity, capacity)
+    }
+
+    /// Like `new`, but at most `background_limit` slots go to the background
+    /// class, so the rest stay free for interactive and normal work.
+    pub fn with_background_limit(capacity: usize, background_limit: usize) -> Arc<PrioritySemaphore> {
         Arc::new(PrioritySemaphore {
             state: Mutex::new(State {
                 available: capacity,
+                background_running: 0,
+                background_limit,
                 waiters: [VecDeque::new(), VecDeque::new(), VecDeque::new()],
             }),
         })
@@ -61,9 +84,10 @@ impl PrioritySemaphore {
     pub async fn acquire(self: &Arc<Self>, class: Class) -> Permit {
         let rx = {
             let mut st = self.state.lock().unwrap();
-            if st.available > 0 {
+            if st.available > 0 && st.may_start(class) {
                 st.available -= 1;
-                return Permit { sem: self.clone() };
+                st.started(class);
+                return Permit { sem: self.clone(), class };
             }
             let (tx, rx) = oneshot::channel();
             st.waiters[class as usize].push_back(tx);
@@ -77,12 +101,21 @@ impl PrioritySemaphore {
         }
     }
 
-    fn release(self: &Arc<Self>) {
+    fn release(self: &Arc<Self>, released: Class) {
         let mut st = self.state.lock().unwrap();
-        for q in 0..3 {
-            while let Some(tx) = st.waiters[q].pop_front() {
-                match tx.send(Permit { sem: self.clone() }) {
-                    Ok(()) => return,
+        if released == Class::Background {
+            st.background_running -= 1;
+        }
+        for class in [Class::Interactive, Class::Normal, Class::Background] {
+            if !st.may_start(class) {
+                continue;
+            }
+            while let Some(tx) = st.waiters[class as usize].pop_front() {
+                match tx.send(Permit { sem: self.clone(), class }) {
+                    Ok(()) => {
+                        st.started(class);
+                        return;
+                    }
                     // Waiter was cancelled: reclaim the permit without running
                     // its Drop (we hold the lock) and try the next one.
                     Err(p) => std::mem::forget(p),
@@ -143,6 +176,29 @@ mod tests {
         let _x = sem.acquire(Class::Background).await;
         let _y = sem.acquire(Class::Background).await;
         assert_eq!(sem.available(), 0);
+    }
+
+    #[tokio::test]
+    async fn background_work_leaves_a_slot_for_foreground_work() {
+        let sem = PrioritySemaphore::with_background_limit(2, 1);
+        let first = sem.acquire(Class::Background).await;
+        let s2 = sem.clone();
+        let second = tokio::spawn(async move { s2.acquire(Class::Background).await });
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(!second.is_finished(), "a second background run took the reserved slot");
+
+        let normal = tokio::time::timeout(Duration::from_millis(100), sem.acquire(Class::Normal)).await;
+        assert!(normal.is_ok(), "normal work had to wait behind background work");
+
+        drop(first);
+        let second = tokio::time::timeout(Duration::from_millis(100), second).await;
+        assert!(second.is_ok(), "the waiting background run did not get the freed background slot");
+
+        let s3 = sem.clone();
+        let third = tokio::spawn(async move { s3.acquire(Class::Background).await });
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(!third.is_finished(), "a handed-over background slot was not counted");
+        third.abort();
     }
 
     #[test]

@@ -31,6 +31,19 @@ const STDOUT_CHUNK: usize = 256 * 1024;
 const TOOL_INFO_TIMEOUT: Duration = Duration::from_secs(20);
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+#[cfg(windows)]
+const IDLE_PRIORITY_CLASS: u32 = 0x0000_0040;
+
+/// Creation flags of an ffmpeg/ffprobe run: background runs (Stash's jobs)
+/// start at idle priority, so they only use CPU that nothing else wants;
+/// other runs keep the service's priority.
+#[cfg(windows)]
+fn run_creation_flags(class: Class) -> u32 {
+    match class {
+        Class::Background => CREATE_NO_WINDOW | IDLE_PRIORITY_CLASS,
+        Class::Interactive | Class::Normal => CREATE_NO_WINDOW,
+    }
+}
 
 /// `[A-Za-z0-9_-]{1,64}`.
 pub fn valid_workspace_id(id: &str) -> bool {
@@ -353,7 +366,7 @@ impl Media for MediaService {
                 p = sem.acquire(class) => p,
                 _ = tx.closed() => return,
             };
-            run_process(program, args, ws_dir, stdin, timeout, tx).await;
+            run_process(program, args, ws_dir, stdin, timeout, class, tx).await;
         });
         Ok(Response::new(Box::pin(ReceiverStream::new(rx))))
     }
@@ -412,22 +425,33 @@ impl Media for MediaService {
     }
 }
 
+/// The command for one run: the class sets the OS priority it starts at.
+fn run_command(program: &str, args: &[String], cwd: Option<&Path>, has_stdin: bool, class: Class) -> Command {
+    let mut cmd = tool_command(program);
+    #[cfg(windows)]
+    cmd.creation_flags(run_creation_flags(class));
+    #[cfg(not(windows))]
+    let _ = class;
+    cmd.args(args)
+        .stdin(if has_stdin { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if let Some(d) = cwd {
+        cmd.current_dir(d);
+    }
+    cmd
+}
+
 async fn run_process(
     program: String,
     args: Vec<String>,
     cwd: Option<PathBuf>,
     stdin: Vec<u8>,
     timeout: Duration,
+    class: Class,
     tx: mpsc::Sender<Result<RunOutput, Status>>,
 ) {
-    let mut cmd = tool_command(&program);
-    cmd.args(&args)
-        .stdin(if stdin.is_empty() { Stdio::null() } else { Stdio::piped() })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    if let Some(d) = &cwd {
-        cmd.current_dir(d);
-    }
+    let mut cmd = run_command(&program, &args, cwd.as_deref(), !stdin.is_empty(), class);
     tracing::debug!(program = %program, ?args, "run");
     let mut child = match cmd.spawn() {
         Ok(c) => c,
@@ -604,6 +628,7 @@ mod tests {
             None,
             b"hello stdin".to_vec(),
             Duration::from_secs(10),
+            Class::Normal,
             tx,
         )
         .await;
@@ -622,18 +647,43 @@ mod tests {
         assert!(!statuses[0].timed_out);
     }
 
+    /// Starts a short-lived process the way run_process does and returns its
+    /// priority class, read by a PowerShell at normal priority (a probe at idle
+    /// priority starves while other work keeps the CPUs busy).
+    #[cfg(windows)]
+    async fn priority_class_of_a_run(class: Class) -> String {
+        let args: Vec<String> = ["-n", "30", "127.0.0.1"].iter().map(|a| a.to_string()).collect();
+        let mut child = run_command("ping.exe", &args, None, false, class).spawn().unwrap();
+        let pid = child.id().unwrap();
+        let probe = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", &format!("(Get-Process -Id {pid}).PriorityClass")])
+            .output()
+            .unwrap();
+        let _ = child.kill().await;
+        String::from_utf8_lossy(&probe.stdout).trim().to_string()
+    }
+
+    // Background runs (Stash's generate and scan jobs) must not take CPU from
+    // the desktop, so they start at idle priority; other runs stay at normal.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn background_runs_start_at_idle_priority() {
+        assert_eq!(priority_class_of_a_run(Class::Background).await, "Idle");
+        assert_eq!(priority_class_of_a_run(Class::Normal).await, "Normal");
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn run_process_timeout_and_missing_tool() {
         let (tx, mut rx) = mpsc::channel(8);
-        run_process("sh".into(), vec!["-c".into(), "sleep 30".into()], None, vec![], Duration::from_millis(200), tx).await;
+        run_process("sh".into(), vec!["-c".into(), "sleep 30".into()], None, vec![], Duration::from_millis(200), Class::Normal, tx).await;
         let m = rx.recv().await.unwrap().unwrap();
         match m.payload.unwrap() {
             run_output::Payload::Status(s) => assert!(s.timed_out),
             _ => panic!("expected status"),
         }
         let (tx, mut rx) = mpsc::channel(8);
-        run_process("/nonexistent/ffmpeg".into(), vec![], None, vec![], Duration::from_secs(1), tx).await;
+        run_process("/nonexistent/ffmpeg".into(), vec![], None, vec![], Duration::from_secs(1), Class::Normal, tx).await;
         let e = rx.recv().await.unwrap().unwrap_err();
         assert_eq!(e.code(), tonic::Code::FailedPrecondition);
     }
@@ -646,7 +696,7 @@ mod tests {
         let script = format!("echo $$ > {}; exec sleep 30", pidfile.display());
         let (tx, rx) = mpsc::channel(8);
         let start = std::time::Instant::now();
-        let task = tokio::spawn(run_process("sh".into(), vec!["-c".into(), script], None, vec![], Duration::from_secs(60), tx));
+        let task = tokio::spawn(run_process("sh".into(), vec!["-c".into(), script], None, vec![], Duration::from_secs(60), Class::Normal, tx));
         tokio::time::sleep(Duration::from_millis(300)).await;
         let pid = std::fs::read_to_string(&pidfile).unwrap().trim().to_string();
         assert!(Path::new(&format!("/proc/{pid}")).exists());

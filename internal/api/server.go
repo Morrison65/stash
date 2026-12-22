@@ -285,13 +285,7 @@ func Initialize() (*Server, error) {
 
 			utils.ServeStaticContent(w, r, []byte(indexHtml))
 		} else {
-			isStatic, _ := path.Match("/assets/*", r.URL.Path)
-			if isStatic {
-				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-			} else {
-				w.Header().Set("Cache-Control", "no-cache")
-			}
-
+			w.Header().Set("Cache-Control", staticCacheControl(r.URL.Path))
 			staticUI.ServeHTTP(w, r)
 		}
 	})
@@ -300,6 +294,29 @@ func Initialize() (*Server, error) {
 	go printLatestVersion(context.TODO())
 
 	return server, nil
+}
+
+// shortCachedUIFiles are the unhashed icons and the web app manifest of the
+// UI build. They rarely change, so a new tab need not revalidate them.
+var shortCachedUIFiles = map[string]bool{
+	"/manifest.json":        true,
+	"/favicon.ico":          true,
+	"/favicon.png":          true,
+	"/apple-touch-icon.png": true,
+	"/stash_icon.png":       true,
+	"/stash_icon.svg":       true,
+	"/vr.svg":               true,
+}
+
+// staticCacheControl is the Cache-Control value for a file of the UI build.
+func staticCacheControl(urlPath string) string {
+	if isStatic, _ := path.Match("/assets/*", urlPath); isStatic {
+		return "public, max-age=31536000, immutable"
+	}
+	if shortCachedUIFiles[urlPath] {
+		return "public, max-age=3600, stale-while-revalidate=86400"
+	}
+	return "no-cache"
 }
 
 func handleFavicon(staticUI *statigz.Server) func(w http.ResponseWriter, r *http.Request) {
@@ -317,7 +334,7 @@ func handleFavicon(staticUI *statigz.Server) func(w http.ResponseWriter, r *http
 	}
 
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Cache-Control", staticCacheControl("/favicon.ico"))
 
 		if exists {
 			http.ServeFile(w, r, iconPath)

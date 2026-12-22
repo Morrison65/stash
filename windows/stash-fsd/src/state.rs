@@ -22,7 +22,10 @@ pub struct AppState {
 impl AppState {
     pub fn new(cfg: Config, roots: Roots) -> Arc<AppState> {
         let hash_sem = Arc::new(Semaphore::new(cfg.limits.max_concurrent_hash.max(1) as usize));
-        let ffmpeg_sem = PrioritySemaphore::new(cfg.limits.max_concurrent_ffmpeg.max(1) as usize);
+        // Background runs get all slots but one, so playback and page
+        // requests never queue behind idle-priority jobs.
+        let ffmpeg_slots = cfg.limits.max_concurrent_ffmpeg.max(1) as usize;
+        let ffmpeg_sem = PrioritySemaphore::with_background_limit(ffmpeg_slots, ffmpeg_slots.saturating_sub(1).max(1));
         let workspace_dir = PathBuf::from(paths::to_native_string(&cfg.storage.workspace_dir));
         Arc::new(AppState {
             cfg,

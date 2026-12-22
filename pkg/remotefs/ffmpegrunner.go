@@ -7,13 +7,16 @@ import (
 	"io"
 
 	"github.com/stashapp/stash/pkg/ffmpeg"
+	"github.com/stashapp/stash/pkg/txn"
 )
 
 // FFmpegRunner adapts a Client to ffmpeg.RemoteRunner: ffprobe and ffmpeg
 // run on the machine that holds the media library.
 type FFmpegRunner struct {
 	C *Client
-	// Priority of Run calls (PriorityNormal when zero).
+	// Priority of Run calls. When zero: PriorityBackground inside a job
+	// (txn.IsBackground), so stash-fsd runs it at idle CPU priority, else
+	// PriorityNormal.
 	Priority Priority
 }
 
@@ -31,6 +34,9 @@ func (r *FFmpegRunner) Run(ctx context.Context, ffprobe bool, args []string, inp
 	priority := r.Priority
 	if priority == 0 {
 		priority = PriorityNormal
+		if txn.IsBackground(ctx) {
+			priority = PriorityBackground
+		}
 	}
 	stderr, err := r.C.Run(ctx, RunRequest{
 		FFprobe:   ffprobe,
