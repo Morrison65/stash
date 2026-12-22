@@ -13,6 +13,21 @@ import createUploadLink from "apollo-upload-client/createUploadLink.mjs";
 import * as GQL from "src/core/generated-graphql";
 import { FieldReadFunction } from "@apollo/client/cache";
 import { createUIConfigLink } from "src/core/uiConfig/link";
+import {
+  PageVisibility,
+  createLibraryRefresher,
+  refreshLibraryData,
+} from "src/core/libraryRefresh";
+
+function documentVisibility(doc: Document): PageVisibility {
+  return {
+    isVisible: () => doc.visibilityState === "visible",
+    onBecameVisible: (listener) =>
+      doc.addEventListener("visibilitychange", () => {
+        if (doc.visibilityState === "visible") listener();
+      }),
+  };
+}
 
 // A read function that returns a cache reference with the given
 // typename if no valid reference is available.
@@ -197,15 +212,19 @@ Please disable it on the server and refresh the page.`);
     cache,
   });
 
-  // Watch for scan/clean tasks and reset cache when they complete
+  // Watch for scan/clean tasks and refresh the cached data when they
+  // complete: at once in the tab on screen, in a background tab when it
+  // comes back (see src/core/libraryRefresh.ts)
+  const libraryRefresher = createLibraryRefresher(
+    () => refreshLibraryData(client),
+    documentVisibility(document)
+  );
   client
     .subscribe<GQL.ScanCompleteSubscribeSubscription>({
       query: GQL.ScanCompleteSubscribeDocument,
     })
     .subscribe({
-      next: () => {
-        client.resetStore();
-      },
+      next: () => libraryRefresher.libraryChanged(),
     });
 
   return {

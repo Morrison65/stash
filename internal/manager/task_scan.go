@@ -55,6 +55,14 @@ func (j *ScanJob) Execute(ctx context.Context, progress *job.Progress) error {
 		paths[i] = p.Path
 	}
 
+	if len(paths) == 0 {
+		// Every requested path is outside the library (getScanPaths warned
+		// about each one). Nothing can change, so the UI is not told that a
+		// scan finished: each open tab would reset its cache on that signal.
+		logger.Info("Scan skipped: none of the requested paths is in the library")
+		return nil
+	}
+
 	mgr := GetInstance()
 	c := mgr.Config
 	repo := mgr.Repository
