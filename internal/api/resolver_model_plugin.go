@@ -2,6 +2,9 @@ package api
 
 import (
 	"context"
+	"hash/fnv"
+	"os"
+	"strconv"
 
 	"github.com/stashapp/stash/pkg/plugin"
 )
@@ -20,7 +23,7 @@ func (b pluginURLBuilder) javascript() []string {
 	var ret []string
 
 	ret = append(ret, ui.ExternalScript...)
-	ret = append(ret, b.BaseURL+"/plugin/"+b.Plugin.ID+"/javascript")
+	ret = append(ret, b.BaseURL+"/plugin/"+b.Plugin.ID+"/javascript?t="+assetVersion(ui.Javascript))
 
 	return ret
 }
@@ -34,8 +37,26 @@ func (b pluginURLBuilder) css() []string {
 	var ret []string
 
 	ret = append(ret, b.Plugin.UI.ExternalCSS...)
-	ret = append(ret, b.BaseURL+"/plugin/"+b.Plugin.ID+"/css")
+	ret = append(ret, b.BaseURL+"/plugin/"+b.Plugin.ID+"/css?t="+assetVersion(ui.CSS))
 	return ret
+}
+
+// assetVersion names the current state of a plugin's files (path, size and
+// modification time of each), so the URL changes whenever a file does. With
+// the version in its "t" parameter the response may be cached as immutable
+// (utils.ServeStaticContent) instead of being revalidated on every page load.
+func assetVersion(files []string) string {
+	h := fnv.New64a()
+	for _, f := range files {
+		h.Write([]byte(f))
+		if info, err := os.Stat(f); err == nil {
+			h.Write([]byte(strconv.FormatInt(info.Size(), 10) + ":" + strconv.FormatInt(info.ModTime().UnixNano(), 10)))
+		} else {
+			h.Write([]byte("missing"))
+		}
+		h.Write([]byte{0})
+	}
+	return strconv.FormatUint(h.Sum64(), 36)
 }
 
 func (b *pluginURLBuilder) paths() *PluginPaths {
