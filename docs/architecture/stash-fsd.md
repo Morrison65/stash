@@ -137,6 +137,12 @@ New-NetFirewallRule -DisplayName "stash-fsd" -Direction Inbound -Protocol TCP `
 * Hashing jobs are bounded by `max_concurrent_hash`, ffmpeg processes by
   `max_concurrent_ffmpeg`. `PRIORITY_INTERACTIVE` runs bypass the queue
   ordering (they wait for a free slot before background work does).
+* On Windows every ffmpeg/ffprobe run of the background class (Stash's generate
+  and phash jobs; remotefs asks for it when the run's context is a background
+  job) starts at `IDLE_PRIORITY_CLASS`, so it only uses CPU nothing else wants
+  (Chrome's background tabs, the UI). Background runs hold at most
+  `max_concurrent_ffmpeg - 1` slots, so one stays free for interactive and
+  normal work. Interactive and normal runs keep the normal priority.
 * Filesystem metadata calls are executed on a blocking thread pool so a slow
   network share never stalls the async runtime.
 * `Walk` streams batches as soon as they are read; large libraries do not
